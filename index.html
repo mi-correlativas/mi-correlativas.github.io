@@ -31,6 +31,9 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .hero{padding-top:max(clamp(28px,4vw,52px),calc(env(safe-area-inset-top) + 16px))!important}
 .years{padding-left:max(5vw,16px,env(safe-area-inset-left))}
 html.lock,html.lock body{overflow:hidden}
+/* Con la elección de carrera o el acceso abiertos, la página de atrás no se desplaza (así hay una sola barra vertical) */
+html.lock-onb,html.lock-onb body{overflow:hidden}
+html:has(#onb.open),html:has(#onb.open) body,html:has(#login.open),html:has(#login.open) body{overflow:hidden}
 .hero{position:relative;overflow:hidden;background:var(--ac);color:var(--onac);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:20px 40px;align-items:center;padding-block:clamp(28px,4vw,52px)}
 .hero .bgic{position:absolute;right:-30px;top:-40px;width:300px;height:300px;opacity:.13;stroke-width:1.2}
 .tag{display:inline-flex;gap:8px;align-items:center;background:rgba(255,255,255,.2);padding:6px 12px;border-radius:99px;font-weight:600;font-size:14px}
@@ -111,7 +114,6 @@ summary{cursor:pointer;font-weight:600;min-height:52px;display:flex;align-items:
 details>div{padding-bottom:16px;display:grid;gap:10px}
 label{font-size:14px;font-weight:600;display:grid;gap:4px}
 input,select,textarea{font-size:16px;min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);width:100%}
-textarea{min-height:110px;font:14px/1.4 ui-monospace,monospace}
 .hint{font-size:13px;color:var(--mut);margin:0}
 .acts{display:flex;flex-wrap:wrap;gap:8px}
 
@@ -264,11 +266,6 @@ textarea{min-height:110px;font:14px/1.4 ui-monospace,monospace}
   <details><summary>Sobre la malla</summary><div>
     <p class="hint" id="mallaInfo"></p>
     <p class="hint">Las correlativas son las que se piden para la evaluación final: tener aprobadas esas materias. Las del 1.er semestre solo piden el CPI (curso de ingreso).</p>
-  </div></details>
-  <details id="bk"><summary>Copia de seguridad</summary><div>
-    <p class="hint">Copiá este texto para guardarlo aparte, o pegá una copia anterior y tocá Restaurar.</p>
-    <textarea id="bkTxt" spellcheck="false"></textarea>
-    <div class="acts"><button class="btn" id="bkCopy" type="button">Copiar</button><button class="btn" id="bkLoad" type="button">Restaurar</button></div>
   </div></details>
 </section>
 
@@ -432,8 +429,13 @@ function openOnb(){
   onbSel=S.carrera; $('#onbX').hidden=!S.carrera; $('#onbErr').hidden=true;
   $('#cars').innerHTML=Object.entries(CARR).map(([k,c])=>`<button type="button" class="car" data-car="${k}" style="--k:${c.ac[0]};--kk:${rgba(c.ac[0],.2)};--kd:${c.ac[1]}" aria-pressed="${onbSel===k}"><span class="ic">${svg(c.ic)}</span><b>${c.n}</b>${c.x?`<em class="cx">${c.x}</em>`:''}<span>${c.t} · ${c.d} años · ${DATA.carreras[k].length} materias</span></button>`).join('');
   holaNombre();
+  clearTimeout(tT); $('#toast').classList.remove('show');
   $('#onb').classList.add('open'); $('#onb').scrollTop=0;
 }
+// Una sola barra vertical: mientras la elección de carrera o el acceso estén abiertos, se bloquea la página de atrás (lo cierre quien lo cierre)
+const lockOverlay=()=>document.documentElement.classList.toggle('lock-onb',$('#onb').classList.contains('open')||$('#login').classList.contains('open'));
+new MutationObserver(lockOverlay).observe($('#onb'),{attributes:true,attributeFilter:['class']});
+new MutationObserver(lockOverlay).observe($('#login'),{attributes:true,attributeFilter:['class']});
 const closeOnb=()=>{ $('#onb').classList.remove('open'); applyTheme(); };
 $('#cars').addEventListener('click',e=>{ const b=e.target.closest('[data-car]'); if(!b) return; onbSel=b.dataset.car;
   $('#cars').querySelectorAll('.car').forEach(x=>x.setAttribute('aria-pressed',x===b)); setAc(CARR[onbSel]); $('#onbErr').hidden=true; });
@@ -602,11 +604,6 @@ function syncCfg(){}
 // Saludo con el nombre de quien entró: se toma del texto que deja la parte de acceso ("Hola, Luis").
 function holaNombre(){ const m=($('#who').textContent||'').match(/^Hola, (.+)$/); $('#onbHola').textContent=m?`¡Hola ${m[1]}!`:'¡Hola!'; }
 new MutationObserver(holaNombre).observe($('#who'),{childList:true,characterData:true,subtree:true});
-$('#bk').addEventListener('toggle',e=>{ if(e.target.open) $('#bkTxt').value=JSON.stringify(S); });
-$('#bkCopy').addEventListener('click',()=>{ $('#bkTxt').value=JSON.stringify(S); navigator.clipboard.writeText($('#bkTxt').value).then(()=>toast('Copia de seguridad copiada',false),()=>{ $('#bkTxt').select(); toast('Seleccioné el texto: copialo con Ctrl+C',false); }); });
-$('#bkLoad').addEventListener('click',()=>{ let d; try{ d=JSON.parse($('#bkTxt').value) }catch(e){ return toast('Ese texto no es una copia válida',false) }
-  if(!d||typeof d.avance!=='object') return toast('Ese texto no es una copia válida',false);
-  const nd=norm(d); change(()=>{ S=nd; },'Restauraste tu copia'); applyTheme(); syncCfg(); render(); if(!S.carrera) openOnb(); });
 
 /* ---- Acceso y conexión ---- */
 let mode='local', started=false;
