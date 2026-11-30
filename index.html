@@ -261,7 +261,7 @@ input,select,textarea{font-size:16px;min-height:44px;padding:8px 12px;border-rad
 <section class="band foot">
   <details><summary>Configuración</summary><div>
     <p class="hint">Las notas van del 1 al 5 y se aprueba con 2. La nota es opcional: si no la cargás, la materia cuenta como aprobada pero no entra en el promedio.</p>
-    <button class="btn" type="button" id="cambiar2">Cambiar de carrera</button>
+    <button class="btn" type="button" id="cambiar2">Cambiar de carrera</button><div id="borrarBox" hidden style="display:grid;gap:8px;margin-top:6px;padding-top:12px;border-top:1px solid var(--line)"><p class="hint" style="margin:0">Borra tu carrera, tus materias y tus notas guardadas en tu cuenta, y cierra la sesión. No se puede deshacer.</p><button class="btn" type="button" id="borrar" style="color:#c62828;border-color:#c62828">Borrar mis datos</button></div>
   </div></details>
   <details><summary>Sobre la malla</summary><div>
     <p class="hint" id="mallaInfo"></p>
@@ -644,7 +644,7 @@ async function cargar(){
 }
 async function entrar(session){
   const u=session?.user; if(!u||started) return; started=true;
-  uid=u.id; hideLogin();
+  uid=u.id; hideLogin(); $('#borrarBox').hidden=false;
   const nom=u.user_metadata?.full_name||u.user_metadata?.name||'';
   setWho(nom?`Hola, ${nom.split(' ')[0]}`:(u.email||'Conectado'));
   setSync('Cargando tu cuenta…');
@@ -669,6 +669,26 @@ document.addEventListener('visibilitychange',async()=>{
   if(document.visibilityState!=='visible'||!uid||saving||dirty) return;
   try{ const r=await cargar(); if(saving||dirty||!uid) return; base=r.base; S=r.d; applyTheme(); syncCfg(); render(); if(sel) openFicha(sel); }catch(e){}
 });
+// Borrar mis datos: doble confirmación, borra progreso y perfil, y la cuenta si la base lo permite
+let borrarT=null;
+$('#borrar').addEventListener('click',async()=>{
+  const b=$('#borrar');
+  if(!b.dataset.arm){ b.dataset.arm='1'; b.textContent='Tocá de nuevo para confirmar: se borra todo';
+    clearTimeout(borrarT); borrarT=setTimeout(()=>{ delete b.dataset.arm; b.textContent='Borrar mis datos'; },6000); return; }
+  clearTimeout(borrarT); b.disabled=true; b.textContent='Borrando…';
+  const id=uid; clearTimeout(sT); dirty=false;
+  for(let i=0;saving&&i<50;i++) await new Promise(r=>setTimeout(r,200));
+  uid=null; base=null;
+  try{
+    const a=await sb.from('progreso').delete().eq('user_id',id); if(a.error) throw a.error;
+    const p=await sb.from('perfiles').delete().eq('id',id); if(p.error) throw p.error;
+  }catch(e){ console.error(e); uid=id; b.disabled=false; delete b.dataset.arm; b.textContent='Borrar mis datos';
+    toast('No se pudieron borrar tus datos. Revisá tu conexión y probá de nuevo.',false); return; }
+  try{ const {error}=await sb.rpc('borrar_mi_cuenta'); if(error) console.warn(error); }catch(e){ console.warn(e); }
+  try{ localStorage.removeItem(LS); localStorage.removeItem('corr-entrar'); sessionStorage.setItem('corr-borrado','1'); }catch(e){}
+  try{ await sb.auth.signOut(); }catch(e){}
+  location.reload();
+});
 $('#gBtn').addEventListener('click',()=>{ if(mode==='supabase') return signInGoogle(); $('#lgAlt').hidden=false; $('#lgEnter').focus(); });
 $('#lgEnter').addEventListener('click',()=>{ try{ localStorage.setItem('corr-entrar','1'); }catch(e){} hideLogin(); startClaude(); });
 $('#salir').addEventListener('click',async()=>{
@@ -686,7 +706,9 @@ $('#salir').addEventListener('click',async()=>{
     mode='supabase';
     sb.auth.onAuthStateChange((ev,session)=>{ if(session?.user) setTimeout(()=>entrar(session),0); });
     try{ const {data:{session}}=await sb.auth.getSession(); if(session?.user) return entrar(session); }catch(e){ console.error(e); }
-    showLogin(); return;
+    showLogin();
+    try{ if(sessionStorage.getItem('corr-borrado')){ sessionStorage.removeItem('corr-borrado'); const e=$('#lgErr'); e.textContent='Listo: tus datos se borraron.'; e.style.color='inherit'; e.hidden=false; } }catch(e){}
+    return;
   }
   mode=window.claude?.use?'claude':'local';
   $('#lgEnter').textContent=mode==='claude'?'Entrar con mi cuenta de Claude':'Continuar sin cuenta (solo en este navegador)';
